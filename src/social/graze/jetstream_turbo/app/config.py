@@ -19,9 +19,7 @@ logger = logging.getLogger(__name__)
 class Settings(BaseSettings):
     """ Settings for the app. """
 
-    graze_api_base_url: str = "https://api.graze.social"
     stream_name: Optional[str] = os.getenv("STREAM_NAME")
-    turbo_credential_secret: Optional[str] = os.getenv("TURBO_CREDENTIAL_SECRET")
 
     s3_bucket: Optional[str] = os.getenv("S3_BUCKET")
     s3_region: Optional[str] = os.getenv("S3_REGION")
@@ -72,8 +70,21 @@ class Settings(BaseSettings):
     cursor_resume_margin_seconds: float = 2.0
 
     # Hydration: batches hydrated at once, and attempts before a batch is egressed unhydrated.
+    # `hydration_concurrency` is the knob for load on the AppView: each in-flight batch makes
+    # a getProfiles and one or two getPosts calls (25 per page) for whatever is not cached,
+    # and a batch waiting out a 429 keeps its slot, so throttling slows intake rather than
+    # multiplying requests.
     hydration_concurrency: int = 16
     hydration_attempts: int = 3
+
+    # Profiles and posts come from the public AppView, unauthenticated: no viewer state.
+    # A page that is throttled (429), 5xx or unreachable is retried with backoff, honouring
+    # Retry-After / ratelimit-reset up to `appview_max_retry_after_seconds`; after
+    # `appview_max_attempts` its records go out without that metadata.
+    public_appview_url: str = "https://public.api.bsky.app"
+    appview_max_attempts: int = 4
+    appview_backoff_cap_seconds: float = 10.0
+    appview_max_retry_after_seconds: float = 60.0
 
     # Egress: attempts per method before a batch counts as failed, and the SQS batch payload
     # ceiling (the SendMessageBatch limit is the sum of every body in the request).

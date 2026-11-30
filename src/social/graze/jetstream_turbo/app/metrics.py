@@ -53,6 +53,32 @@ egress_failures = Counter(
     ['egress', 'reason'],
 )
 
+# Hydration lookups against the public AppView. `endpoint` is the XRPC method; `status_class` is
+# "2xx".."5xx", or "error" when no response came back (timeout, connection failure). Every
+# attempt counts, retries included, so rate(requests) is the real call rate the AppView sees.
+APPVIEW_ENDPOINTS = ("app.bsky.actor.getProfiles", "app.bsky.feed.getPosts")
+APPVIEW_STATUS_CLASSES = ("2xx", "3xx", "4xx", "5xx", "error")
+appview_requests = Counter(
+    'jetstream_turbo_appview_requests_total',
+    'AppView requests, by endpoint and response status class',
+    ['endpoint', 'status_class'],
+)
+appview_rate_limited = Counter(
+    'jetstream_turbo_appview_rate_limited_total',
+    'AppView requests answered 429',
+    ['endpoint'],
+)
+appview_retries = Counter(
+    'jetstream_turbo_appview_retries_total',
+    'AppView requests that failed and were retried',
+    ['endpoint'],
+)
+appview_failures = Counter(
+    'jetstream_turbo_appview_failures_total',
+    'AppView page lookups abandoned; their records go out without that metadata',
+    ['endpoint'],
+)
+
 cursor_lag_seconds = Gauge(
     'jetstream_turbo_cursor_lag_seconds',
     'Seconds between now and the persisted jetstream cursor (what a restart would replay)'
@@ -67,6 +93,12 @@ for _name in EGRESS_NAMES:
     egress_retries.labels(egress=_name)
     for _reason in EGRESS_FAILURE_REASONS:
         egress_failures.labels(egress=_name, reason=_reason)
+for _endpoint in APPVIEW_ENDPOINTS:
+    appview_rate_limited.labels(endpoint=_endpoint)
+    appview_retries.labels(endpoint=_endpoint)
+    appview_failures.labels(endpoint=_endpoint)
+    for _status in APPVIEW_STATUS_CLASSES:
+        appview_requests.labels(endpoint=_endpoint, status_class=_status)
 
 
 def start_metrics_server(port: int = 8000):

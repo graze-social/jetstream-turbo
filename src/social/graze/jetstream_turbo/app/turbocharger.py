@@ -1,4 +1,3 @@
-import random
 import asyncio
 import contextlib
 import json
@@ -15,7 +14,6 @@ from social.graze.jetstream_turbo.app.egress import (
     EgressBase, MultipleEgress, RedisEgress, S3Egress, SQSEgress
 )
 from social.graze.jetstream_turbo.app.config import Settings
-from social.graze.jetstream_turbo.app.graze_api import GrazeAPI
 from social.graze.jetstream_turbo.app.bluesky_api import BlueskyAPI
 from social.graze.jetstream_turbo.app.utility import ConfigurationException, backoff_delay
 from social.graze.jetstream_turbo.app.metrics import (
@@ -36,7 +34,6 @@ class TurboCharger:
     def __init__(
         self,
         egress: EgressBase,
-        session_strings: List[str],
         endpoints: Sequence[str] | str,
         *,
         modulo: Optional[int] = None,
@@ -45,11 +42,11 @@ class TurboCharger:
         settings: Optional[Settings] = None,
         start_cursor: Optional[int] = None,
         cursor_store: Optional[CursorStore] = None,
+        api: Optional[BlueskyAPI] = None,
     ):
         if settings is None:
             settings = Settings()
 
-        self.session_strings = session_strings
         self.endpoints = endpoints
         self.modulo = modulo
         self.shard = shard
@@ -75,15 +72,7 @@ class TurboCharger:
         self.cursor_flush_interval = settings.cursor_flush_interval_seconds
         self._saved_cursor: Optional[int] = None
 
-        self.bluesky_clients: List[BlueskyAPI] = []
-
-    async def load_clients(self):
-        """
-        Load Bluesky API clients from sessions.
-        """
-
-        random.shuffle(self.session_strings)
-        self.bluesky_clients = await BlueskyAPI.load_sessions(self.session_strings)
+        self.api = api if api is not None else BlueskyAPI.from_settings(settings)
 
     async def run_from_jetstream(self):
         """
@@ -193,7 +182,7 @@ class TurboCharger:
         for attempt in range(1, self.hydration_attempts + 1):
             try:
                 return await Hydration.hydrate_bulk(
-                    records, self.bluesky_clients, excluded_dids=self.excluded_dids
+                    records, self.api, excluded_dids=self.excluded_dids
                 )
             except Exception as ex:  # pylint: disable=broad-exception-caught
                 if attempt == self.hydration_attempts:
@@ -255,8 +244,6 @@ async def start_turbo_charger(
         MultipleEgress(*egress_methods, max_attempts=settings.egress_attempts) as egress,
         contextlib.AsyncExitStack() as stack,
     ):
-        session_strings = await GrazeAPI.fetch_session_strings(settings)
-
         if excl := settings.excluded_dids:
             logger.info("EXCLUSION_LIST is active with %d entries", len(excl))
 
@@ -278,7 +265,6 @@ async def start_turbo_charger(
 
         turbo_charger = TurboCharger(
             egress=egress,
-            session_strings=session_strings,
             endpoints=settings.jetstream_hosts,
             modulo=modulo,
             shard=shard,
@@ -287,8 +273,9 @@ async def start_turbo_charger(
             start_cursor=start_cursor,
             cursor_store=cursor_store,
         )
+        stack.push_async_callback(turbo_charger.api.aclose)
+        logger.info("Hydrating from the public AppView at %s", settings.public_appview_url)
 
-        await turbo_charger.load_clients()
         if settings.input_mode == "sqs":
             if not settings.input_queue_url:
                 raise ConfigurationException("Mode is SQS but `INPUT_QUEUE_URL` is not set.")

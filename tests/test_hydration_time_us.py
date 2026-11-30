@@ -62,7 +62,7 @@ _LOOP = asyncio.new_event_loop()
 
 
 def hydrate(records):
-    return _LOOP.run_until_complete(Hydration.hydrate_bulk(records, [StubAPI()]))
+    return _LOOP.run_until_complete(Hydration.hydrate_bulk(records, StubAPI()))
 
 
 def test_the_envelope_carries_the_jetstream_receipt_time():
