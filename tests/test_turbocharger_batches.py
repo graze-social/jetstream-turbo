@@ -71,13 +71,13 @@ def no_backoff(monkeypatch):
 def charger(egress, **settings):
     settings.setdefault("hydration_concurrency", 4)
     settings.setdefault("hydration_attempts", 3)
-    return TurboCharger(egress, [], ["host.example"], settings=Settings(**settings))
+    return TurboCharger(egress, ["host.example"], settings=Settings(**settings))
 
 
 def test_hydration_that_keeps_failing_egresses_unhydrated_instead_of_dropping(monkeypatch):
     calls = []
 
-    async def broken(records, clients, *, excluded_dids=frozenset()):
+    async def broken(records, api, *, excluded_dids=frozenset()):
         calls.append(len(records))
         raise RuntimeError("appview 502")
 
@@ -118,14 +118,14 @@ def test_unhydrated_is_exactly_what_hydration_yields_when_every_lookup_is_empty(
     # The class-level lock binds to the first event loop that takes it; give this test its own.
     monkeypatch.setattr(Hydration, "_cache_lock", aiorwlock.RWLock())
     records = [record(1), record(2)]
-    hydrated = asyncio.run(Hydration.hydrate_bulk(records, [EmptyAPI()]))
+    hydrated = asyncio.run(Hydration.hydrate_bulk(records, EmptyAPI()))
     assert Hydration.unhydrated_bulk(records) == hydrated
 
 
 def test_a_transient_hydration_failure_is_retried(monkeypatch):
     attempts = []
 
-    async def flaky(records, clients, *, excluded_dids=frozenset()):
+    async def flaky(records, api, *, excluded_dids=frozenset()):
         attempts.append(1)
         if len(attempts) == 1:
             raise RuntimeError("timeout")
@@ -148,7 +148,7 @@ def test_batches_run_concurrently_and_the_cursor_is_the_low_water_mark(monkeypat
     running = []
     peak = []
 
-    async def gated(records, clients, *, excluded_dids=frozenset()):
+    async def gated(records, api, *, excluded_dids=frozenset()):
         first = records[0]["time_us"]
         running.append(first)
         peak.append(len(running))
@@ -189,7 +189,7 @@ def test_concurrency_is_bounded(monkeypatch):
     running = []
     peak = []
 
-    async def slow(records, clients, *, excluded_dids=frozenset()):
+    async def slow(records, api, *, excluded_dids=frozenset()):
         running.append(1)
         peak.append(len(running))
         await asyncio.sleep(0.01)
@@ -209,7 +209,7 @@ def test_concurrency_is_bounded(monkeypatch):
 
 
 def test_a_batch_that_cannot_be_egressed_holds_the_persisted_cursor(monkeypatch):
-    async def ok(records, clients, *, excluded_dids=frozenset()):
+    async def ok(records, api, *, excluded_dids=frozenset()):
         return [{"time_us": r["time_us"]} for r in records]
 
     monkeypatch.setattr(Hydration, "hydrate_bulk", ok)

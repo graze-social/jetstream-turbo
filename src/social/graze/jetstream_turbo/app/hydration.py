@@ -1,5 +1,4 @@
 import asyncio
-import random
 from typing import List, Dict, Any, Set, Optional, Tuple
 from collections import OrderedDict
 
@@ -123,14 +122,14 @@ class Hydration:
     @staticmethod
     async def hydrate_bulk(
         records: List[dict],
-        api_clients: List[BlueskyAPI],
+        api: BlueskyAPI,
         *,
         excluded_dids: frozenset[str] = frozenset(),
     ) -> List[dict]:
         """
         Process up to 100 raw Jetstream records:
           1) Collect all unique DIDs (including mentions) and URIs.
-          2) Bulk fetch user profiles and post data from Bluesky (skipping any in cache).
+          2) Bulk fetch user profiles and post data from the AppView (skipping any in cache).
           3) Build a final enriched object for each record.
         """
         record_mentions_map, record_embed_map, all_dids, all_uris = (
@@ -143,9 +142,6 @@ class Hydration:
         async with Hydration._cache_lock.reader_lock:
             missing_dids = [d for d in all_dids if Hydration._user_cache.get(d) is None]
             missing_uris = [u for u in all_uris if Hydration._post_cache.get(u) is None]
-
-        # 2) Get a single BlueskyAPI object
-        api = random.choice(api_clients)
 
         # 3) Bulk fetch only missing user data and post data in parallel
         #    Then populate the cache in a single (writer) lock.
