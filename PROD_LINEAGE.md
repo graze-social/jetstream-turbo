@@ -17,3 +17,22 @@ exactly what that image changes in production.
 
 Runtime the image carries (tests should use the same): Python 3.11, websockets 13.1,
 redis 5.2.1, aiohttp 3.11.18, pydantic 2.11.3, pydantic-settings 2.9.1, atproto 0.0.69.
+
+## Overlays on this branch
+
+| commit | image tag | what it changes |
+|---|---|---|
+| snapshot | `public-appview-r1-on-d5978999` (`sha256:eda5b5c8…`) | nothing: what production ran on 2026-12-18 |
+| reconnect + cursor | `20261218-reconnect-cursor-on-eda5b5c8` (not built yet) | `client.py`, `cursor.py` (new), `config.py`, `turbocharger.py` |
+
+## Running the tests
+
+The image carries websockets 13.1 under an `atproto` that asks for 15, so a normal resolve
+cannot reproduce it. Install the image's package list without dependency resolution:
+
+    uv venv --python 3.11 .venv
+    VIRTUAL_ENV=.venv uv pip install --no-deps -r overlay/prod-requirements.txt
+    VIRTUAL_ENV=.venv uv pip install pytest
+    .venv/bin/python -m pytest tests -q
+
+`overlay/prod-requirements.txt` is the `*.dist-info` list of `/app/.venv` in the base image.
