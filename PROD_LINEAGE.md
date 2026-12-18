@@ -1,0 +1,19 @@
+# What this branch is
+
+The exact application source of the image production runs, taken out of the image itself.
+Production's `jetstream-turbo` (EKS `graze-prod`, namespace `jetstream-turbo-main`) is not
+built from `main`: it is an older code line plus a series of file overlays, and until this
+branch none of it was in git.
+
+The first commit is a byte-for-byte snapshot of `/app` (minus `.venv`) from
+
+    graze.social/jetstream-turbo  (the production ECR repository, us-east-1)
+      @sha256:eda5b5c87ee7aafa3ffae986d2aad36f80985a6cef7bbbecc60cd01f8798908a
+      (tag public-appview-r1-on-d5978999, pushed 2026-12-01, running since then)
+
+Every later commit is one overlay. An overlay image is `FROM` the previous production digest
+plus a `COPY` of the files that commit changed (see `overlay/`), so the diff of a commit is
+exactly what that image changes in production.
+
+Runtime the image carries (tests should use the same): Python 3.11, websockets 13.1,
+redis 5.2.1, aiohttp 3.11.18, pydantic 2.11.3, pydantic-settings 2.9.1, atproto 0.0.69.
